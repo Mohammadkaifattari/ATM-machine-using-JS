@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Premium ATM Simulation</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { background: radial-gradient(circle at top, #0f172a 0%, #020617 70%); }
+
+  .glass {
+    background: rgba(255,255,255,0.06);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(255,255,255,0.12);
+  }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .fade-up { animation: fadeUp 0.4s ease-out; }
+
+  @keyframes popIn {
+    0% { opacity: 0; transform: scale(0.9); }
+    100% { opacity: 1; transform: scale(1); }
+  }
+  .pop-in { animation: popIn 0.35s ease-out; }
+
+  @keyframes shake {
+    0%,100% { transform: translateX(0); }
+    20%,60% { transform: translateX(-8px); }
+    40%,80% { transform: translateX(8px); }
+  }
+  .shake { animation: shake 0.4s ease-in-out; }
+
+  @keyframes cardInsert {
+    0% { transform: translateY(-60px) rotate(-4deg); opacity: 0; }
+    100% { transform: translateY(0) rotate(0deg); opacity: 1; }
+  }
+  .card-insert { animation: cardInsert 0.6s ease-out; }
+
+  .spinner {
+    border: 3px solid rgba(255,255,255,0.15);
+    border-top-color: #38bdf8;
+    border-radius: 50%;
+    width: 36px;
+    height: 36px;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .btn-grad {
+    background: linear-gradient(135deg, #2563eb, #0ea5e9);
+    transition: all 0.25s ease;
+  }
+  .btn-grad:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 25px -5px rgba(14,165,233,0.5);
+  }
+  .btn-grad:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+  .menu-btn {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.1);
+    transition: all 0.25s ease;
+  }
+  .menu-btn:hover:not(:disabled) {
+    background: rgba(255,255,255,0.1);
+    border-color: rgba(56,189,248,0.5);
+    transform: translateY(-3px);
+  }
+
+  .atm-card {
+    background: linear-gradient(135deg,#1e3a8a,#0c4a6e,#1e293b);
+    border-radius: 16px;
+    box-shadow: 0 20px 40px -10px rgba(0,0,0,0.6);
+  }
+
+  input[type="password"], input[type="number"] {
+    background: rgba(255,255,255,0.05);
+  }
+  input::-webkit-outer-spin-button,
+  input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  input[type=number] { -moz-appearance: textfield; }
+</style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState } = React;
+
+const CORRECT_PIN = "1234";
+const INITIAL_BALANCE = 50000;
+
+function formatCurrency(amount) {
+  return "Rs. " + Math.round(amount).toLocaleString("en-IN");
+}
+
+/* ---------------- Icons ---------------- */
+const IconCard = (props) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" {...props}>
+    <rect x="2" y="5" width="20" height="14" rx="2.5" />
+    <line x1="2" y1="9.5" x2="22" y2="9.5" />
+    <line x1="5" y1="14.5" x2="9" y2="14.5" />
+  </svg>
+);
+const IconBalance = (props) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" {...props}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 7v10M9 9.5c0-1.4 1.3-2.5 3-2.5s3 1.1 3 2.3c0 2.7-6 1.3-6 4 0 1.3 1.3 2.4 3 2.4s3-1 3-2.4" />
+  </svg>
+);
+const IconWithdraw = (props) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" {...props}>
+    <path d="M12 19V5M5 12l7-7 7 7" />
+  </svg>
+);
+const IconDeposit = (props) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" {...props}>
+    <path d="M12 5v14M5 12l7 7 7-7" />
+  </svg>
+);
+const IconCancel = (props) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" {...props}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M9 9l6 6M15 9l-6 6" />
+  </svg>
+);
+const IconCheck = (props) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" {...props}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M8 12.5l2.5 2.5L16 9.5" />
+  </svg>
+);
+const IconAlert = (props) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" {...props}>
+    <circle cx="12" cy="12" r="9" />
+    <line x1="12" y1="8" x2="12" y2="13" />
+    <line x1="12" y1="16" x2="12" y2="16.01" />
+  </svg>
+);
+const IconLock = (props) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" {...props}>
+    <rect x="5" y="11" width="14" height="9" rx="2" />
+    <path d="M8 11V7a4 4 0 018 0v4" />
+  </svg>
+);
+
+/* ---------------- Alert ---------------- */
+function Alert({ type, message }) {
+  if (!message) return null;
+  const isError = type === "error";
+  return (
+    <div
+      className={
+        "pop-in flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium border " +
+        (isError
+          ? "bg-red-500/10 border-red-500/30 text-red-300"
+          : "bg-emerald-500/10 border-emerald-500/30 text-emerald-300")
+      }
+    >
+      {isError ? <IconAlert className="w-5 h-5 shrink-0" /> : <IconCheck className="w-5 h-5 shrink-0" />}
+      <span>{message}</span>
+    </div>
+  );
+}
+
+/* ---------------- Screens ---------------- */
+
+function InsertCardScreen({ onInsert }) {
+  return (
+    <div className="flex flex-col items-center gap-8 fade-up">
+      <div className="atm-card card-insert w-64 h-40 p-4 flex flex-col justify-between text-white">
+        <div className="flex justify-between items-start">
+          <div className="w-10 h-7 rounded bg-yellow-400/80"></div>
+          <span className="text-xs font-semibold tracking-widest opacity-80">PREMIUM BANK</span>
+        </div>
+        <div className="text-lg tracking-widest font-mono opacity-90">**** **** **** 4821</div>
+        <div className="flex justify-between text-xs opacity-70">
+          <span>VALID THRU 12/29</span>
+          <span>A. KHAN</span>
+        </div>
+      </div>
+      <button
+        onClick={onInsert}
+        className="btn-grad w-64 py-3 rounded-xl text-white font-semibold flex items-center justify-center gap-2 shadow-lg"
+      >
+        <IconCard className="w-5 h-5" />
+        Insert Card
+      </button>
+    </div>
+  );
+}
+
+function PinScreen({ pin, setPin, onSubmit, error, loading }) {
+  return (
+    <div className="flex flex-col items-center gap-5 fade-up w-full max-w-xs">
+      <div className="w-16 h-16 rounded-full bg-sky-500/15 flex items-center justify-center text-sky-300">
+        <IconLock className="w-8 h-8" />
+      </div>
+      <h2 className="text-white text-lg font-semibold">Enter Your PIN</h2>
+      <input
+        type="password"
+        inputMode="numeric"
+        maxLength={4}
+        value={pin}
+        onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
+        placeholder="• • • •"
+        className={
+          "w-full text-center text-2xl tracking-[0.6em] text-white rounded-xl px-4 py-3 border outline-none transition " +
+          (error ? "border-red-500/60 shake" : "border-white/15 focus:border-sky-400/60")
+        }
+      />
+      <Alert type="error" message={error} />
+      <button
+        onClick={onSubmit}
+        disabled={pin.length !== 4 || loading}
+        className="btn-grad w-full py-3 rounded-xl text-white font-semibold flex items-center justify-center gap-2"
+      >
+        {loading ? <span className="spinner !w-5 !h-5"></span> : "Enter PIN"}
+      </button>
+    </div>
+  );
+}
+
+function MenuScreen({ balance, onSelect, onCancel }) {
+  const items = [
+    { key: "balance", label: "Balance Inquiry", icon: IconBalance },
+    { key: "withdraw", label: "Cash Withdrawal", icon: IconWithdraw },
+    { key: "deposit", label: "Cash Deposit", icon: IconDeposit },
+  ];
+  return (
+    <div className="w-full max-w-md fade-up flex flex-col gap-6">
+      <div className="glass rounded-2xl p-6 text-center">
+        <p className="text-xs uppercase tracking-widest text-sky-300/80 mb-1">Available Balance</p>
+        <p className="text-3xl font-bold text-white">{formatCurrency(balance)}</p>
+      </div>
+      <div className="grid grid-cols-2 gap-4">
+        {items.map(({ key, label, icon: Icon }) => (
+          <button
+            key={key}
+            onClick={() => onSelect(key)}
+            className="menu-btn rounded-2xl p-5 flex flex-col items-center gap-3 text-white"
+          >
+            <Icon className="w-7 h-7 text-sky-300" />
+            <span className="text-sm font-medium text-center">{label}</span>
+          </button>
+        ))}
+        <button
+          onClick={onCancel}
+          className="menu-btn rounded-2xl p-5 flex flex-col items-center gap-3 text-red-300 border-red-500/20 hover:border-red-400/50"
+        >
+          <IconCancel className="w-7 h-7" />
+          <span className="text-sm font-medium">Cancel</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function BalanceScreen({ balance, onBack }) {
+  return (
+    <div className="w-full max-w-sm flex flex-col items-center gap-6 fade-up">
+      <div className="glass rounded-2xl p-8 text-center w-full pop-in">
+        <IconBalance className="w-9 h-9 text-sky-300 mx-auto mb-3" />
+        <p className="text-xs uppercase tracking-widest text-sky-300/80 mb-2">Your Balance</p>
+        <p className="text-4xl font-bold text-white">{formatCurrency(balance)}</p>
+      </div>
+      <button onClick={onBack} className="btn-grad w-full py-3 rounded-xl text-white font-semibold">
+        Back to Menu
+      </button>
+    </div>
+  );
+}
+
+function TransactionScreen({ type, balance, onComplete, onBack }) {
+  const [amount, setAmount] = useState("");
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [newBalance, setNewBalance] = useState(null);
+
+  const isWithdraw = type === "withdraw";
+
+  const handleSubmit = () => {
+    setError("");
+    setSuccess("");
+    const value = parseFloat(amount);
+
+    if (!amount || isNaN(value) || value <= 0) {
+      setError("Please enter a valid amount greater than 0.");
+      return;
+    }
+    if (isWithdraw && value > balance) {
+      setError("Insufficient balance. Amount exceeds available balance.");
+      return;
+    }
+
+    setLoading(true);
+    setTimeout(() => {
+      const updated = isWithdraw ? balance - value : balance + value;
+      setNewBalance(updated);
+      setSuccess(isWithdraw ? "Withdrawal Successful" : "Deposit Successful");
+      setLoading(false);
+    }, 900);
+  };
+
+  return (
+    <div className="w-full max-w-sm flex flex-col items-center gap-5 fade-up">
+      <div className="w-16 h-16 rounded-full bg-sky-500/15 flex items-center justify-center text-sky-300">
+        {isWithdraw ? <IconWithdraw className="w-8 h-8" /> : <IconDeposit className="w-8 h-8" />}
+      </div>
+      <h2 className="text-white text-lg font-semibold">
+        {isWithdraw ? "Cash Withdrawal" : "Cash Deposit"}
+      </h2>
+
+      {!success && (
+        <>
+          <div className="w-full relative">
+            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm">Rs.</span>
+            <input
+              type="number"
+              min="0"
+              value={amount}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v === "" || parseFloat(v) >= 0) setAmount(v);
+              }}
+              placeholder="Enter amount"
+              className="w-full text-white rounded-xl pl-12 pr-4 py-3 border border-white/15 focus:border-sky-400/60 outline-none transition"
+            />
+          </div>
+          <Alert type="error" message={error} />
+          <button
+            onClick={handleSubmit}
+            disabled={loading}
+            className="btn-grad w-full py-3 rounded-xl text-white font-semibold flex items-center justify-center gap-2"
+          >
+            {loading ? <span className="spinner !w-5 !h-5"></span> : isWithdraw ? "Withdraw" : "Deposit"}
+          </button>
+        </>
+      )}
+
+      {success && (
+        <div className="w-full flex flex-col items-center gap-4">
+          <Alert type="success" message={success} />
+          <div className="glass rounded-2xl p-6 text-center w-full pop-in">
+            <p className="text-xs uppercase tracking-widest text-sky-300/80 mb-1">Updated Balance</p>
+            <p className="text-3xl font-bold text-white">{formatCurrency(newBalance)}</p>
+          </div>
+        </div>
+      )}
+
+      <button
+        onClick={() => (success ? onComplete(newBalance) : onBack())}
+        className="w-full py-3 rounded-xl text-slate-300 font-medium border border-white/10 hover:bg-white/5 transition"
+      >
+        {success ? "Back to Menu" : "Cancel"}
+      </button>
+    </div>
+  );
+}
+
+function VerifyingScreen() {
+  return (
+    <div className="flex flex-col items-center gap-4 fade-up">
+      <div className="spinner"></div>
+      <p className="text-slate-300 text-sm">Verifying PIN...</p>
+    </div>
+  );
+}
+
+/* ---------------- Main App ---------------- */
+
+function App() {
+  // stage: insert | pin | verifying | menu | balance | withdraw | deposit
+  const [stage, setStage] = useState("insert");
+  const [pin, setPin] = useState("");
+  const [pinError, setPinError] = useState("");
+  const [balance, setBalance] = useState(INITIAL_BALANCE);
+
+  const resetAll = () => {
+    setStage("insert");
+    setPin("");
+    setPinError("");
+  };
+
+  const handleInsert = () => {
+    setStage("pin");
+  };
+
+  const handlePinSubmit = () => {
+    if (pin !== CORRECT_PIN) {
+      setPinError("Invalid PIN. Please try again.");
+      setPin("");
+      return;
+    }
+    setPinError("");
+    setStage("verifying");
+    setTimeout(() => {
+      setStage("menu");
+    }, 1000);
+  };
+
+  const handleMenuSelect = (key) => {
+    setStage(key);
+  };
+
+  const handleTransactionComplete = (updatedBalance) => {
+    setBalance(updatedBalance);
+    setStage("menu");
+  };
+
+  return (
+    <div className="w-full max-w-lg">
+      <div className="text-center mb-8">
+        <h1 className="text-2xl font-bold text-white tracking-tight">Premium Bank ATM</h1>
+        <p className="text-slate-400 text-sm mt-1">Secure • Fast • Reliable</p>
+      </div>
+
+      <div className="glass rounded-3xl p-8 sm:p-10 flex items-center justify-center min-h-[420px]">
+        {stage === "insert" && <InsertCardScreen onInsert={handleInsert} />}
+
+        {stage === "pin" && (
+          <PinScreen pin={pin} setPin={setPin} onSubmit={handlePinSubmit} error={pinError} loading={false} />
+        )}
+
+        {stage === "verifying" && <VerifyingScreen />}
+
+        {stage === "menu" && (
+          <MenuScreen balance={balance} onSelect={handleMenuSelect} onCancel={resetAll} />
+        )}
+
+        {stage === "balance" && <BalanceScreen balance={balance} onBack={() => setStage("menu")} />}
+
+        {(stage === "withdraw" || stage === "deposit") && (
+          <TransactionScreen
+            type={stage}
+            balance={balance}
+            onComplete={handleTransactionComplete}
+            onBack={() => setStage("menu")}
+          />
+        )}
+      </div>
+
+      <p className="text-center text-slate-500 text-xs mt-6">
+        Demo simulation — no real transactions are processed.
+      </p>
+    </div>
+  );
+}
+
+const root = ReactDOM.createRoot(document.getElementById("root"));
+root.render(<App />);
+</script>
+</body>
+</html>
